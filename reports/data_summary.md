@@ -24,7 +24,7 @@ Seed `42`. Regenerate with `uv run generate --seed 42 --n-deductions 500`.
 | partial | 75 | 15.0% |
 | invalid | 75 | 15.0% |
 
-Claimed $459,258.35 in total, of which $388,279.45 is owed (84.5%).
+Claimed $434,499.43 in total, of which $388,279.45 is owed (89.4%).
 
 ## Deductions by error type
 
@@ -34,20 +34,21 @@ Claimed $459,258.35 in total, of which $388,279.45 is owed (84.5%).
 | overclaim | 25 | 5.0% |
 | wrong_rate | 25 | 5.0% |
 | partial_window | 25 | 5.0% |
-| outside_window | 20 | 4.0% |
-| no_matching_promo | 20 | 4.0% |
+| outside_window | 15 | 3.0% |
+| no_matching_promo | 15 | 3.0% |
 | duplicate | 20 | 4.0% |
-| late_early_pay | 15 | 3.0% |
+| late_early_pay | 10 | 2.0% |
+| no_supporting_record | 15 | 3.0% |
 
 ## Status by reason code
 
 | Reason code | valid | partial | invalid | Total |
 |---|---|---|---|---|
-| off_invoice | 50 | 14 | 9 | 73 |
-| scan_down | 36 | 29 | 37 | 102 |
-| feature_display | 34 | 7 | 9 | 50 |
-| lump_sum | 26 | 0 | 5 | 31 |
-| damaged_goods | 52 | 9 | 0 | 61 |
-| shortage | 51 | 6 | 0 | 57 |
-| pricing_discrepancy | 50 | 5 | 0 | 55 |
-| early_pay_discount | 51 | 5 | 15 | 71 |
+| off_invoice | 50 | 14 | 7 | 71 |
+| scan_down | 36 | 29 | 25 | 90 |
+| feature_display | 34 | 7 | 5 | 46 |
+| lump_sum | 26 | 0 | 3 | 29 |
+| damaged_goods | 52 | 9 | 7 | 68 |
+| shortage | 51 | 6 | 7 | 64 |
+| pricing_discrepancy | 50 | 5 | 8 | 63 |
+| early_pay_discount | 51 | 5 | 13 | 69 |

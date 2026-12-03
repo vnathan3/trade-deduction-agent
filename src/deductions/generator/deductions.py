@@ -41,15 +41,16 @@ from deductions.generator.world import (
 )
 
 # Target share of each error type; the remainder are valid claims.
-# 15% partial (first three) and 15% invalid (last four), per CLAUDE.md.
+# 15% partial (first three) and 15% invalid (the rest), per CLAUDE.md.
 DEFAULT_ERROR_RATES: dict[ErrorType, float] = {
     ErrorType.OVERCLAIM: 0.05,
     ErrorType.WRONG_RATE: 0.05,
     ErrorType.PARTIAL_WINDOW: 0.05,
-    ErrorType.OUTSIDE_WINDOW: 0.04,
-    ErrorType.NO_MATCHING_PROMO: 0.04,
+    ErrorType.OUTSIDE_WINDOW: 0.03,
+    ErrorType.NO_MATCHING_PROMO: 0.03,
     ErrorType.DUPLICATE: 0.04,
-    ErrorType.LATE_EARLY_PAY: 0.03,
+    ErrorType.LATE_EARLY_PAY: 0.02,
+    ErrorType.NO_SUPPORTING_RECORD: 0.03,
 }
 
 PROMO_REASON = {
@@ -437,19 +438,83 @@ def inject_no_matching_promo(idx: Index, rng: random.Random) -> Claim | None:
 
 
 def make_duplicate(original: Claim, original_invoice: InvoiceRec, rng: random.Random) -> Claim:
-    """The same promotion claim, taken again on a later invoice."""
+    """The same claim, taken again on a later invoice."""
     return replace(
         original,
         true_amount=Decimal("0.00"),
         error_type=ErrorType.DUPLICATE,
         invoice_id=None,
         not_before=original_invoice.invoice_date + timedelta(days=rng.randint(14, 60)),
-        # An off-invoice claim is about one shipment, so its duplicate names that invoice.
+        # A claim about one invoice (a shipment, a delivery, an early payment) was taken on
+        # that invoice; its duplicate is taken on a later one and names the original.
         ref_invoice_id=original_invoice.id
-        if original.reason_code is ReasonCode.OFF_INVOICE
+        if original.not_before is None
         else original.ref_invoice_id,
         key=("duplicate", *original.key),
     )
+
+
+UNSUPPORTED_REASONS = (
+    ReasonCode.DAMAGED_GOODS,
+    ReasonCode.SHORTAGE,
+    ReasonCode.PRICING_DISCREPANCY,
+)
+
+
+def unsupported_candidates(idx: Index, rng: random.Random) -> list[Claim]:
+    """Damage, shortage or overbilling claimed on invoice lines whose records show none:
+    nothing damaged, everything received, billed at the agreed price."""
+    deliveries = {(d.invoice_id, d.product_id): d for d in idx.world.deliveries}
+    pools: dict[ReasonCode, list[Claim]] = {reason: [] for reason in UNSUPPORTED_REASONS}
+    for line in idx.world.invoice_lines:
+        invoice = idx.invoices[line.invoice_id]
+        delivery = deliveries[(line.invoice_id, line.product_id)]
+        list_price = idx.products[line.product_id].list_price
+        common = {
+            "customer_id": invoice.customer_id,
+            "product_id": line.product_id,
+            "invoice_id": invoice.id,
+            "true_amount": Decimal("0.00"),
+            "error_type": ErrorType.NO_SUPPORTING_RECORD,
+        }
+        units = max(1, round(line.quantity * rng.uniform(0.01, 0.06)))
+        if delivery.quantity_damaged == 0:
+            pools[ReasonCode.DAMAGED_GOODS].append(
+                Claim(
+                    **common,  # type: ignore[arg-type]
+                    reason_code=ReasonCode.DAMAGED_GOODS,
+                    claimed_amount=unit_price_amount(line.unit_price, units),
+                    units=units,
+                    rate=line.unit_price,
+                    key=("unsupported", "damaged", line.id),
+                )
+            )
+        if delivery.quantity_received == line.quantity:
+            pools[ReasonCode.SHORTAGE].append(
+                Claim(
+                    **common,  # type: ignore[arg-type]
+                    reason_code=ReasonCode.SHORTAGE,
+                    claimed_amount=unit_price_amount(line.unit_price, units),
+                    units=units,
+                    rate=line.unit_price,
+                    key=("unsupported", "shortage", line.id),
+                )
+            )
+        if line.unit_price <= list_price:
+            claimed_gap = to_cents(list_price * Decimal(rng.randint(3, 10)) / 100)
+            pools[ReasonCode.PRICING_DISCREPANCY].append(
+                Claim(
+                    **common,  # type: ignore[arg-type]
+                    reason_code=ReasonCode.PRICING_DISCREPANCY,
+                    claimed_amount=per_unit_amount(claimed_gap, line.quantity),
+                    units=line.quantity,
+                    rate=claimed_gap,
+                    key=("unsupported", "pricing", line.id),
+                )
+            )
+    for pool in pools.values():
+        rng.shuffle(pool)
+    return _round_robin(pools)
 
 
 SOURCE_INJECTORS: dict[ErrorType, Callable[[Claim, random.Random, Index], Claim | None]] = {
@@ -636,7 +701,7 @@ def generate_deductions(
             made += 1
 
     made = 0
-    for original in [c for c in valid_claims if c.promotion_id is not None]:
+    for original in valid_claims:  # interleaved by reason code, so duplicates vary too
         if made == targets[ErrorType.DUPLICATE]:
             break
         assert original.invoice_id is not None
@@ -648,6 +713,13 @@ def generate_deductions(
     made = 0
     for claim in late:
         if made == targets[ErrorType.LATE_EARLY_PAY]:
+            break
+        if take(claim):
+            made += 1
+
+    made = 0
+    for claim in unsupported_candidates(idx, rng):
+        if made == targets[ErrorType.NO_SUPPORTING_RECORD]:
             break
         if take(claim):
             made += 1

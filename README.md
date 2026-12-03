@@ -11,11 +11,11 @@ Phase 1 (synthetic data generator) is complete. Phase 2 (extraction) is next.
 uv run generate --seed 42 --n-deductions 500
 ```
 
-This builds the whole dataset into SQLite (`data/deductions.db`) in a couple of seconds and writes a summary to [`reports/data_summary.md`](reports/data_summary.md): 10 retailers, 100 products, 150 promotions, a year of invoices, deliveries, payments and weekly sales, and 500 deductions labeled 70% valid / 15% partial / 15% invalid across 7 planted error types. The same seed always produces the same database.
+This builds the whole dataset into SQLite (`data/deductions.db`) in a couple of seconds and writes a summary to [`reports/data_summary.md`](reports/data_summary.md): 10 retailers, 100 products, 150 promotions, a year of invoices, deliveries, payments and weekly sales, and 500 deductions labeled 70% valid / 15% partial / 15% invalid across 8 planted error types. The same seed always produces the same database.
 
 How it works:
 - **World** ([`generator/world.py`](src/deductions/generator/world.py)): customers with payment terms, product assortments, non-overlapping promotions, biweekly invoices (with forward-buying on off-invoice deals and some lines billed above list price), deliveries with shortages and damage, payment dates, and weekly sales with promotional lift.
-- **Deductions** ([`generator/deductions.py`](src/deductions/generator/deductions.py)): every claim the retailer could legitimately take is listed with what is owed, then one injector per error type turns some into overclaims, wrong rates, window errors, unmatched promos, duplicates, and late early-pay discounts. Each claim is short-paid on a real invoice, and payments net out the deductions.
+- **Deductions** ([`generator/deductions.py`](src/deductions/generator/deductions.py)): every claim the retailer could legitimately take is listed with what is owed, then one injector per error type turns some into overclaims, wrong rates, window errors, unmatched promos, duplicates, late early-pay discounts, and damage, shortage or pricing claims with no supporting record. Each claim is short-paid on a real invoice, and payments net out the deductions.
 - **Amounts** ([`amounts.py`](src/deductions/amounts.py)): the resolution math from the spec, shared by the generator, the rules baseline and the agent so all three agree.
 - **Storage** ([`db/`](src/deductions/db)): money is exact (NUMERIC on Postgres, integer cents on SQLite, floats rejected), and ground-truth labels have no ORM relationship from any other table, so resolver code can't reach them by accident. The database URL comes from `DEDUCTIONS_DATABASE_URL`.
 

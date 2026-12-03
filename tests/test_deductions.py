@@ -182,11 +182,50 @@ def test_duplicates_repeat_an_earlier_valid_claim(dataset: DeductionSet) -> None
             d
             for d, lb in valid
             if lb.true_promotion_id == label.true_promotion_id
+            and (d.reason_code, d.product_id) == (dup.reason_code, dup.product_id)
             and d.claimed_amount == dup.claimed_amount
             and d.claim_date < dup.claim_date
             and d.invoice_id != dup.invoice_id
         ]
         assert originals, dup.raw_document
+
+
+def test_duplicates_cover_non_promo_claims(dataset: DeductionSet) -> None:
+    reasons = {d.reason_code for d, _ in _by_error(dataset, ErrorType.DUPLICATE)}
+    assert reasons & {ReasonCode.DAMAGED_GOODS, ReasonCode.SHORTAGE, ReasonCode.PRICING_DISCREPANCY}
+
+
+def test_unsupported_claims_have_no_supporting_record(world: World, dataset: DeductionSet) -> None:
+    lines = {(line.invoice_id, line.product_id): line for line in world.invoice_lines}
+    deliveries = {(d.invoice_id, d.product_id): d for d in world.deliveries}
+    products = {p.id: p for p in world.products}
+    found = _by_error(dataset, ErrorType.NO_SUPPORTING_RECORD)
+    assert found
+    for d, label in found:
+        assert d.product_id is not None
+        assert label.true_amount == 0 and label.true_promotion_id is None
+        line, delivery = (
+            lines[(d.invoice_id, d.product_id)],
+            deliveries[(d.invoice_id, d.product_id)],
+        )
+        if d.reason_code is ReasonCode.DAMAGED_GOODS:
+            assert delivery.quantity_damaged == 0
+        elif d.reason_code is ReasonCode.SHORTAGE:
+            assert delivery.quantity_received == line.quantity
+        else:
+            assert d.reason_code is ReasonCode.PRICING_DISCREPANCY
+            assert line.unit_price <= products[d.product_id].list_price
+
+
+def test_line_level_reasons_can_be_invalid(dataset: DeductionSet) -> None:
+    """A rules baseline must not be able to approve every damage, shortage or pricing claim."""
+    invalid = Counter(
+        d.reason_code
+        for d, label in zip(dataset.deductions, dataset.labels, strict=True)
+        if label.true_status is DeductionStatus.INVALID
+    )
+    for reason in (ReasonCode.DAMAGED_GOODS, ReasonCode.SHORTAGE, ReasonCode.PRICING_DISCREPANCY):
+        assert invalid[reason] >= 2, invalid
 
 
 def test_late_early_pay_was_paid_late(world: World, dataset: DeductionSet) -> None:

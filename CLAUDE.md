@@ -22,9 +22,10 @@ Example: a promo pays $0.50/unit for a March feature ad. The invoice is $30,000,
 - Overclaim (amount > earned)
 - Claim outside the promo window / expired promo
 - No matching promotion for that customer/product
-- Duplicate claim (same promo claimed twice)
+- Duplicate claim (the same claim, promo or not, taken again on a later invoice)
 - Wrong rate applied
 - Early-pay discount taken after the discount period
+- No supporting record (damage, shortage, or overbilling claimed on a line whose delivery and price records show none)
 
 ## Data rules
 - **All data is synthetic.** Never use real employer or client data.
@@ -87,8 +88,9 @@ Amounts are compared to the cent after rounding with `ROUND_HALF_UP`. There is n
 | `partial_window` (claim period only partly overlaps the promo) | partial |
 | `outside_window` (no overlap / expired promo) | invalid |
 | `no_matching_promo` | invalid |
-| `duplicate` | invalid |
+| `duplicate` (any reason code) | invalid |
 | `late_early_pay` | invalid |
+| `no_supporting_record` (nothing damaged, fully received, or billed at list) | invalid |
 
 ## Folder structure
 ```
@@ -113,7 +115,7 @@ trade-deduction-agent/
 ## Phases
 1. **Synthetic data generator.** Customers, products, promotions, invoices, deliveries, payments, sales, and ~500 deductions with ~70% valid / ~15% partial / ~15% invalid, using the error types above. `raw_document` gets a simple templated text in Phase 1; Phase 2 replaces it with messy LLM-written text. CLI: `uv run generate --seed 42 --n-deductions 500`.
 2. **Extraction.** Claude turns each clean deduction into a messy remittance email/claim text. Then a separate extraction step parses the messy text back into a Pydantic `ClaimExtract` model with validation and retries. Measure field-level extraction accuracy.
-3. **Rules baseline.** A deterministic matcher: find the promo by customer/product/date, compute the expected amount, compare to the claimed amount, flag duplicates. Score it against the labels.
+3. **Rules baseline.** A deterministic matcher: find the promo by customer/product/date, compute the expected amount, compare to the claimed amount, flag duplicates, and check damage, shortage and pricing claims against the delivery and invoice records. Score it against the labels.
 4. **Agent.** Claude with tools: `lookup_promotions`, `get_invoice`, `get_sales`, `calc_expected_amount`, `find_similar_claims`. Output is a structured `Resolution` with reasoning and confidence.
 5. **Eval harness.** Run rules and agent on the same set. Report accuracy, precision/recall for invalid claims, amount error (MAE), cost per claim, latency, and a confusion matrix. Save to `reports/`.
 6. **Production touches.** Confidence-threshold routing to a review queue, structured logging/traces of each agent step, FastAPI endpoints (`POST /deductions`, `POST /deductions/{id}/resolve`, batch resolve, `GET /review-queue`), Postgres via Docker Compose, CI.

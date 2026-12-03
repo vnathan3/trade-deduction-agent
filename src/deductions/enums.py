@@ -40,6 +40,7 @@ class ErrorType(StrEnum):
     NO_MATCHING_PROMO = "no_matching_promo"
     DUPLICATE = "duplicate"
     LATE_EARLY_PAY = "late_early_pay"
+    NO_SUPPORTING_RECORD = "no_supporting_record"
 
 
 ERROR_STATUS: dict[ErrorType, DeductionStatus] = {
@@ -51,6 +52,7 @@ ERROR_STATUS: dict[ErrorType, DeductionStatus] = {
     ErrorType.NO_MATCHING_PROMO: DeductionStatus.INVALID,
     ErrorType.DUPLICATE: DeductionStatus.INVALID,
     ErrorType.LATE_EARLY_PAY: DeductionStatus.INVALID,
+    ErrorType.NO_SUPPORTING_RECORD: DeductionStatus.INVALID,
 }
 
 
