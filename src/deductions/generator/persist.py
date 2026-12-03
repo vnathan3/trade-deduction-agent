@@ -9,6 +9,7 @@ from deductions.db.models import (
     Deduction,
     DeductionLabel,
     Delivery,
+    DocumentFacts,
     Invoice,
     InvoiceLine,
     Payment,
@@ -35,9 +36,13 @@ def save_world(session: Session, world: World) -> None:
 
 
 def save_deductions(session: Session, deduction_set: DeductionSet) -> None:
-    """Insert deductions, their ground-truth labels, and the payments they short-paid."""
+    """Insert deductions, their ground truth (labels and document facts), and payments."""
     session.add_all(Deduction(**asdict(d)) for d in deduction_set.deductions)
     session.add_all(Payment(**asdict(p)) for p in deduction_set.payments)
     session.flush()
     session.add_all(DeductionLabel(**asdict(label)) for label in deduction_set.labels)
+    session.add_all(
+        DocumentFacts(deduction_id=d.id, **facts.model_dump())
+        for d, facts in zip(deduction_set.deductions, deduction_set.facts, strict=True)
+    )
     session.flush()

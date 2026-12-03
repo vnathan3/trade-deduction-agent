@@ -11,10 +11,12 @@ from deductions.db.session import (
     make_session_factory,
 )
 from deductions.generator.deductions import generate_deductions
+from deductions.generator.messify import DEFAULT_CACHE, apply_documents
 from deductions.generator.persist import save_deductions, save_world
 from deductions.generator.products import load_catalog
 from deductions.generator.report import summarize
 from deductions.generator.world import generate_world
+from deductions.llm import ResponseCache
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
@@ -29,6 +31,13 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         "--database-url",
         default=None,
         help="SQLAlchemy URL (default: $DEDUCTIONS_DATABASE_URL or sqlite:///data/deductions.db)",
+    )
+    parser.add_argument(
+        "--documents",
+        type=Path,
+        default=DEFAULT_CACHE,
+        help=f"messy documents from `uv run messify` (default {DEFAULT_CACHE}; "
+        "templates are used where none is cached)",
     )
     parser.add_argument(
         "--report",
@@ -47,6 +56,7 @@ def main(argv: list[str] | None = None) -> None:
 
     world = generate_world(load_catalog(), seed=args.seed)
     deduction_set = generate_deductions(world, args.n_deductions, seed=args.seed)
+    deduction_set, messy = apply_documents(deduction_set, args.seed, ResponseCache(args.documents))
 
     engine = make_engine(url)
     drop_schema(engine)  # the dataset is fully determined by the seed: rebuild it
@@ -57,7 +67,7 @@ def main(argv: list[str] | None = None) -> None:
         session.commit()
     engine.dispose()
 
-    summary = summarize(world, deduction_set, args.seed)
+    summary = summarize(world, deduction_set, args.seed, messy_documents=messy)
     args.report.parent.mkdir(parents=True, exist_ok=True)
     args.report.write_text(summary, encoding="utf-8")
     print(summary)

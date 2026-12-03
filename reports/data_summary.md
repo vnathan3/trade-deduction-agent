@@ -16,6 +16,8 @@ Seed `42`. Regenerate with `uv run generate --seed 42 --n-deductions 500`.
 | sales | 20800 |
 | deductions | 500 |
 
+Documents: 0 of 500 are messy LLM-written text (`uv run messify`); the rest are plain templates.
+
 ## Deductions by status
 
 | Status | Count | Share |

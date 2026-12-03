@@ -1,8 +1,8 @@
 """SQLAlchemy ORM models for the tables in CLAUDE.md "Data model".
 
-`DeductionLabel` holds ground truth. Nothing maps a relationship from the other
-models to it, so code that loads deductions (the rules baseline, agent tools)
-cannot reach a label by navigating objects; it has to query the table on purpose.
+`DeductionLabel` and `DocumentFacts` hold ground truth. Nothing maps a relationship
+from the other models to them, so code that loads deductions (the rules baseline, agent tools)
+cannot reach ground truth by navigating objects; it has to query the table on purpose.
 """
 
 from datetime import UTC, date, datetime
@@ -20,7 +20,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
-from deductions.db.types import Money, Rate, str_enum
+from deductions.db.types import Cost, Money, Rate, str_enum
 from deductions.enums import (
     DeductionStatus,
     ErrorType,
@@ -191,6 +191,48 @@ class DeductionLabel(Base):
     true_amount: Mapped[Decimal] = mapped_column(Money())
     error_type: Mapped[ErrorType] = mapped_column(str_enum(ErrorType))
     true_promotion_id: Mapped[int | None] = mapped_column(ForeignKey("promotions.id"))
+
+
+class ClaimFieldsMixin:
+    """The `ClaimExtract` fields as columns. Nullable: an extraction can fail."""
+
+    retailer_name: Mapped[str | None] = mapped_column(String(200))
+    invoice_number: Mapped[str | None] = mapped_column(String(20))
+    deduction_amount: Mapped[Decimal | None] = mapped_column(Money())
+    deduction_date: Mapped[date | None] = mapped_column(Date)
+    reason_code: Mapped[ReasonCode | None] = mapped_column(str_enum(ReasonCode))
+    reference_invoice_number: Mapped[str | None] = mapped_column(String(20))
+    product_upc: Mapped[str | None] = mapped_column(String(13))
+    period_start: Mapped[date | None] = mapped_column(Date)
+    period_end: Mapped[date | None] = mapped_column(Date)
+    units: Mapped[int | None]
+    unit_rate: Mapped[Decimal | None] = mapped_column(Money())
+    discount_pct: Mapped[Decimal | None] = mapped_column(Rate())
+
+
+class DocumentFacts(ClaimFieldsMixin, Base):
+    """What a deduction's document states: ground truth for scoring extraction.
+    Never expose to the agent's tools or prompts."""
+
+    __tablename__ = "document_facts"
+
+    deduction_id: Mapped[int] = mapped_column(ForeignKey("deductions.id"), primary_key=True)
+
+
+class ClaimExtraction(ClaimFieldsMixin, Base):
+    """Fields Claude extracted from a deduction's raw document (Phase 2)."""
+
+    __tablename__ = "claim_extractions"
+
+    deduction_id: Mapped[int] = mapped_column(ForeignKey("deductions.id"), primary_key=True)
+    model: Mapped[str] = mapped_column(String(64))
+    prompt_version: Mapped[str] = mapped_column(String(32))
+    attempts: Mapped[int]
+    error: Mapped[str | None] = mapped_column(Text)  # set when no valid extract came back
+    input_tokens: Mapped[int]
+    output_tokens: Mapped[int]
+    cost_usd: Mapped[Decimal] = mapped_column(Cost())
+    latency_ms: Mapped[int]
 
 
 class Resolution(Base):

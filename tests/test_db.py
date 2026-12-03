@@ -9,10 +9,12 @@ from sqlalchemy.orm import Session
 
 from deductions.db.models import (
     Base,
+    ClaimExtraction,
     Customer,
     Deduction,
     DeductionLabel,
     Delivery,
+    DocumentFacts,
     Invoice,
     InvoiceLine,
     Payment,
@@ -123,6 +125,26 @@ def test_every_table_round_trips(session: Session) -> None:
                 approved_amount=Decimal("4000.00"),
                 confidence=1.0,
                 reasoning="8,000 units x $0.50 = $4,000 earned; $1,000 overclaimed",
+            ),
+            DocumentFacts(
+                deduction_id=deduction.id,
+                retailer_name="Pinecrest Markets",
+                invoice_number="INV-000001",
+                deduction_amount=Decimal("5000.00"),
+                deduction_date=date(2026, 4, 10),
+                reason_code=ReasonCode.FEATURE_DISPLAY,
+            ),
+            ClaimExtraction(
+                deduction_id=deduction.id,
+                model="claude-opus-5-5",
+                prompt_version="extract-v1",
+                attempts=1,
+                deduction_amount=Decimal("5000.00"),
+                discount_pct=Decimal("2.0000"),
+                input_tokens=900,
+                output_tokens=150,
+                cost_usd=Decimal("0.006600"),
+                latency_ms=1800,
             ),
         ]
     )
@@ -251,11 +273,12 @@ def test_unknown_enum_value_is_rejected(session: Session) -> None:
 
 def test_labels_are_not_reachable_from_other_models() -> None:
     """Ground truth must never leak to the agent through an ORM relationship."""
+    ground_truth = {DeductionLabel, DocumentFacts}
     for model in Base.__subclasses__():
-        if model is DeductionLabel:
+        if model in ground_truth:
             continue
         targets = {rel.mapper.class_ for rel in inspect(model).relationships}
-        assert DeductionLabel not in targets, model.__name__
+        assert not targets & ground_truth, model.__name__
 
 
 def test_every_error_type_has_a_status() -> None:

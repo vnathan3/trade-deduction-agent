@@ -32,6 +32,7 @@ from deductions.amounts import (
     units_in_window,
 )
 from deductions.enums import ERROR_STATUS, DeductionStatus, ErrorType, PromoType, ReasonCode
+from deductions.extraction.schema import ClaimExtract
 from deductions.generator.world import (
     InvoiceLineRec,
     InvoiceRec,
@@ -117,6 +118,8 @@ class DeductionSet:
     deductions: list[DeductionRec]
     labels: list[LabelRec]
     payments: list[PaymentRec]
+    # What each deduction's document states, in the same order: ground truth for extraction.
+    facts: list[ClaimExtract]
 
 
 # --- indexes over the world ----------------------------------------------------------
@@ -129,6 +132,7 @@ class Index:
         self.world = world
         self.customers = {c.id: c for c in world.customers}
         self.products = {p.id: p for p in world.products}
+        self.products_by_upc = {p.upc: p for p in world.products}
         self.invoices = {i.id: i for i in world.invoices}
         self.lines_by_invoice: dict[int, list[InvoiceLineRec]] = defaultdict(list)
         self.shipments: dict[tuple[int, int], list[tuple[date, int]]] = defaultdict(list)
@@ -577,27 +581,48 @@ def invoice_number(invoice_id: int) -> str:
     return f"INV-{invoice_id:06d}"
 
 
-def render_document(claim: Claim, claim_date: date, idx: Index) -> str:
-    """A plain, templated remittance note. Phase 2 replaces it with messy LLM text."""
+def claim_facts(claim: Claim, claim_date: date, idx: Index) -> ClaimExtract:
+    """What the retailer's document says about the claim (not what is owed)."""
     assert claim.invoice_id is not None
-    customer = idx.customers[claim.customer_id]
+    early_pay = claim.reason_code is ReasonCode.EARLY_PAY_DISCOUNT
+    per_unit = not early_pay and claim.units is not None and claim.rate is not None
+    return ClaimExtract(
+        retailer_name=idx.customers[claim.customer_id].name,
+        invoice_number=invoice_number(claim.invoice_id),
+        deduction_amount=claim.claimed_amount,
+        deduction_date=claim_date,
+        reason_code=claim.reason_code,
+        reference_invoice_number=None
+        if claim.ref_invoice_id is None
+        else invoice_number(claim.ref_invoice_id),
+        product_upc=None if claim.product_id is None else idx.products[claim.product_id].upc,
+        period_start=None if claim.period is None else claim.period[0],
+        period_end=None if claim.period is None else claim.period[1],
+        units=claim.units if per_unit else None,
+        unit_rate=claim.rate if per_unit else None,
+        discount_pct=claim.rate if early_pay else None,
+    )
+
+
+def render_document(facts: ClaimExtract, idx: Index) -> str:
+    """A plain, templated remittance note. Phase 2 rewrites it as messy LLM text."""
     lines = [
-        f"Remittance advice from {customer.name}",
-        f"Invoice {invoice_number(claim.invoice_id)} short-paid by "
-        f"${claim.claimed_amount:,.2f} on {claim_date.isoformat()}",
-        f"Reason: {REASON_TEXT[claim.reason_code]}",
+        f"Remittance advice from {facts.retailer_name}",
+        f"Invoice {facts.invoice_number} short-paid by "
+        f"${facts.deduction_amount:,.2f} on {facts.deduction_date.isoformat()}",
+        f"Reason: {REASON_TEXT[facts.reason_code]}",
     ]
-    if claim.ref_invoice_id is not None:
-        lines.append(f"Re: invoice {invoice_number(claim.ref_invoice_id)}")
-    if claim.product_id is not None:
-        product = idx.products[claim.product_id]
+    if facts.reference_invoice_number is not None:
+        lines.append(f"Re: invoice {facts.reference_invoice_number}")
+    if facts.product_upc is not None:
+        product = idx.products_by_upc[facts.product_upc]
         lines.append(f"Product: {product.brand} {product.name} (UPC {product.upc})")
-    if claim.period is not None:
-        lines.append(f"Period: {claim.period[0].isoformat()} to {claim.period[1].isoformat()}")
-    if claim.reason_code is ReasonCode.EARLY_PAY_DISCOUNT:
-        lines.append(f"Discount: {claim.rate}% of invoice total")
-    elif claim.units is not None and claim.rate is not None:
-        lines.append(f"Units: {claim.units:,} @ ${claim.rate:,.2f}/unit")
+    if facts.period_start is not None and facts.period_end is not None:
+        lines.append(f"Period: {facts.period_start.isoformat()} to {facts.period_end.isoformat()}")
+    if facts.discount_pct is not None:
+        lines.append(f"Discount: {facts.discount_pct}% of invoice total")
+    elif facts.units is not None and facts.unit_rate is not None:
+        lines.append(f"Units: {facts.units:,} @ ${facts.unit_rate:,.2f}/unit")
     return "\n".join(lines)
 
 
@@ -735,9 +760,11 @@ def _finish(claims: list[Claim], idx: Index, ledger: Ledger) -> DeductionSet:
     )
     deductions: list[DeductionRec] = []
     labels: list[LabelRec] = []
+    facts: list[ClaimExtract] = []
     for i, claim in enumerate(dated, start=1):
         assert claim.invoice_id is not None
         claim_date = idx.paid_on(claim.invoice_id)
+        facts.append(claim_facts(claim, claim_date, idx))
         deductions.append(
             DeductionRec(
                 id=i,
@@ -747,7 +774,7 @@ def _finish(claims: list[Claim], idx: Index, ledger: Ledger) -> DeductionSet:
                 claimed_amount=claim.claimed_amount,
                 claim_date=claim_date,
                 reason_code=claim.reason_code,
-                raw_document=render_document(claim, claim_date, idx),
+                raw_document=render_document(facts[-1], idx),
             )
         )
         labels.append(
@@ -768,4 +795,4 @@ def _finish(claims: list[Claim], idx: Index, ledger: Ledger) -> DeductionSet:
         )
         for n, invoice in enumerate(idx.world.invoices, start=1)
     ]
-    return DeductionSet(deductions, labels, payments)
+    return DeductionSet(deductions, labels, payments, facts)

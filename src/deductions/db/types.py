@@ -73,3 +73,8 @@ def str_enum(enum_cls: type[StrEnum]) -> Enum:
         validate_strings=True,
         values_callable=lambda members: [m.value for m in members],
     )
+
+
+def Cost() -> ExactDecimal:
+    """API spend in dollars, to a millionth of a dollar."""
+    return ExactDecimal(12, 6)

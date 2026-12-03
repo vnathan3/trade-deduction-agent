@@ -18,7 +18,9 @@ def _pct(part: int, whole: int) -> str:
     return f"{100 * part / whole:.1f}%" if whole else "0.0%"
 
 
-def summarize(world: World, deduction_set: DeductionSet, seed: int) -> str:
+def summarize(
+    world: World, deduction_set: DeductionSet, seed: int, messy_documents: int = 0
+) -> str:
     labels = deduction_set.labels
     n = len(labels)
     reasons = {d.id: d.reason_code for d in deduction_set.deductions}
@@ -49,6 +51,9 @@ def summarize(world: World, deduction_set: DeductionSet, seed: int) -> str:
                 ["deductions", str(n)],
             ],
         ),
+        "",
+        f"Documents: {messy_documents} of {n} are messy LLM-written text "
+        "(`uv run messify`); the rest are plain templates.",
         "",
         "## Deductions by status",
         "",

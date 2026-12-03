@@ -132,7 +132,13 @@ trade-deduction-agent/
 - [x] Short summary report: counts by status and error type
 
 ## Current phase: Phase 2 (extraction)
-Not started.
+- [x] `ClaimExtract` schema (pydantic + JSON schema for structured outputs) with validators
+- [x] Generator records each document's facts (`document_facts` table, ground truth for extraction); templates render from them
+- [x] LLM layer: `LLMClient` protocol, Anthropic client, per-call cost/latency log, JSONL response cache, spending cap
+- [x] Messify: style per deduction, fact-survival and label-leak checks with retries, cached and applied by `generate`
+- [x] Extraction with validation-error retries, `claim_extractions` table, field-level scoring report
+- [x] Tests on a scripted fake client
+- [ ] Real run: messify and extract the 500 deductions, commit `datasets/` and `reports/extraction_eval.md`
 
 ## Conventions
 - Business logic stays pure and testable. Keep LLM calls and DB access behind small interfaces.
