@@ -9,6 +9,9 @@ dependencies = [
     "sqlalchemy>=2.0",
 ]
 
+[project.scripts]
+generate = "deductions.generator.cli:main"
+
 [dependency-groups]
 dev = [
     "mypy>=1.11",

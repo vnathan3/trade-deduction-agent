@@ -118,16 +118,19 @@ trade-deduction-agent/
 5. **Eval harness.** Run rules and agent on the same set. Report accuracy, precision/recall for invalid claims, amount error (MAE), cost per claim, latency, and a confusion matrix. Save to `reports/`.
 6. **Production touches.** Confidence-threshold routing to a review queue, structured logging/traces of each agent step, FastAPI endpoints (`POST /deductions`, `POST /deductions/{id}/resolve`, batch resolve, `GET /review-queue`), Postgres via Docker Compose, CI.
 
-## Current phase: Phase 1 tasks
+## Phase 1 tasks (complete)
 - [x] Set up the project with `uv`, ruff, mypy, pytest, and a `.gitignore`
 - [x] SQLAlchemy models for the tables above, plus SQLite session setup
-- [ ] Product loader: sample ~100 products from Open Food Facts (or a bundled CSV fallback if download is unavailable)
-- [ ] Generators for customers (~10), promotions (~150), invoices + lines, deliveries, payments, weekly sales
-- [ ] Deduction generator: valid claims computed per the resolution rules, then error injectors (one function per error type) at configurable rates
-- [ ] Write ground-truth labels for every deduction, plus a templated `raw_document`
-- [ ] CLI entry point with `--seed` and `--n-deductions`
-- [ ] Tests: determinism (same seed → same data), label consistency (valid claims' claimed == true amount), every error type appears
-- [ ] Short summary report: counts by status and error type
+- [x] Product loader: sample ~100 products from Open Food Facts (or a bundled CSV fallback if download is unavailable)
+- [x] Generators for customers (~10), promotions (~150), invoices + lines, deliveries, payments, weekly sales
+- [x] Deduction generator: valid claims computed per the resolution rules, then error injectors (one function per error type) at configurable rates
+- [x] Write ground-truth labels for every deduction, plus a templated `raw_document`
+- [x] CLI entry point with `--seed` and `--n-deductions`
+- [x] Tests: determinism (same seed → same data), label consistency (valid claims' claimed == true amount), every error type appears
+- [x] Short summary report: counts by status and error type
+
+## Current phase: Phase 2 (extraction)
+Not started.
 
 ## Conventions
 - Business logic stays pure and testable. Keep LLM calls and DB access behind small interfaces.
