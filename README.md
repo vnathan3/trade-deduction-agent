@@ -5,7 +5,14 @@ An LLM agent that resolves retail trade deductions. It reads a messy deduction c
 All data is synthetic. See [CLAUDE.md](CLAUDE.md) for the full spec, data model, and resolution rules.
 
 ## Status
-Phase 1 (synthetic data generator) is in progress. Only the project skeleton exists so far.
+Phase 1 (synthetic data generator) is in progress. Done so far:
+
+- Project setup (uv, ruff, strict mypy, pytest)
+- Database models for all 11 tables, with SQLite session setup
+
+Money is stored exactly: NUMERIC on Postgres, integer cents on SQLite, and floats are rejected. Ground-truth labels have no ORM relationship from any other table, so resolver code can't reach them by accident.
+
+The database URL comes from `DEDUCTIONS_DATABASE_URL` (default `sqlite:///data/deductions.db`).
 
 ## Setup
 Requires [uv](https://docs.astral.sh/uv/). uv installs Python 3.12 automatically.

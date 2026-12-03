@@ -120,7 +120,7 @@ trade-deduction-agent/
 
 ## Current phase: Phase 1 tasks
 - [x] Set up the project with `uv`, ruff, mypy, pytest, and a `.gitignore`
-- [ ] SQLAlchemy models for the tables above, plus SQLite session setup
+- [x] SQLAlchemy models for the tables above, plus SQLite session setup
 - [ ] Product loader: sample ~100 products from Open Food Facts (or a bundled CSV fallback if download is unavailable)
 - [ ] Generators for customers (~10), promotions (~150), invoices + lines, deliveries, payments, weekly sales
 - [ ] Deduction generator: valid claims computed per the resolution rules, then error injectors (one function per error type) at configurable rates
